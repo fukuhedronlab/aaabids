@@ -79,7 +79,8 @@ Each requirement is something reviewers can check against the code and tests.
 - **R6. A specific offer always has `quantity == 1`,** and only the named Face can fill it, whoever owns it at that time.
 
 **Money accounting**
-- **R7.** Each fill splits exactly: `sellerProceeds + royalty + fee == pricePerItem`. No ETH or WETH is left in the contract after a fill.
+- **R7.** Each fill splits exactly: `sellerProceeds + royalty + fee == pricePerItem`. No ETH or WETH is left in the contract after a fill, except amounts credited to `rescue` under R9, which stay until they are claimed.
+- **R7a.** After a fill the Face is no longer listed for sale (`buyNow` clears the listing), so nobody can buy the bidder's new Face at the old price.
 - **R8.** `feeBps + royaltyBps` never exceeds `MAX_TOTAL_BPS` (30%), including through admin changes. The seller's share is always greater than 0.
 - **R9.** A failing or hostile royalty or fee recipient **cannot block a sale**. Its share is credited to `rescue[recipient]` and can be claimed later, never lost.
 - **R10.** `claim()` pays out only what was credited, and is protected against reentrancy.
@@ -101,6 +102,10 @@ Each requirement is something reviewers can check against the code and tests.
 - **Fee change between listing and accept.** If the admin changes the fee or royalty after a seller has listed, `sellerProceeds` changes and the accept reverts because the price no longer matches. Nobody loses funds; the seller relists. Covered by `test_AdminFeeChangeMidAccept_RevertsSafely`.
 - **Push payments use a 30,000-gas stipend.** A recipient that needs more gas gets credited instead and must call `claim()`.
 - **ETH sent directly to the contract** through `receive()`, outside of an accept, is not recoverable. There is no sweep function.
+- **A listing left standing is buyable by anyone.** If a seller lists outside the site and their accept then fails, for example because the bidder moved their WETH, the Face stays listed at `sellerProceeds` until they call `cancelFromSale`. The site's atomic batch (`forceAtomic: true`) undoes the listing whenever the accept reverts.
+- **A bidder can make an accept fail on purpose.** By revoking the allowance just before an accept lands, a bidder makes the seller's transaction revert. The seller keeps the Face and loses only gas.
+- **A Face sent directly to the FaceBids address** with `transferOwnership` is stuck there for good. FaceBids has no function to move a Face it holds, by design.
+- **Known compiler and lint warnings.** The constructor parameter `_royaltyReceiver` shadows the internal function `_royaltyReceiver()` (warning 2519; harmless, since it is used only in the constructor). There are also `block-timestamp` lint notes on the expiry checks; expiry only needs accuracy to within minutes.
 - **External contracts are not verified.** The Face to Face piece and genesis contracts are not source-verified on Etherscan. Their behaviour in §2 was worked out from bytecode and checked on a mainnet fork.
 
 ## 7. Out of scope
